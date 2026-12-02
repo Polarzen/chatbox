@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+// Release signing is opt-in. The CI supplies these variables from repository
+// secrets; without them the release build stays unsigned exactly as before.
+val releaseStoreFile = System.getenv("CHATBOX_KEYSTORE_FILE")
+val releaseStorePassword = System.getenv("CHATBOX_KEYSTORE_PASSWORD")
+val releaseKeyAlias = System.getenv("CHATBOX_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("CHATBOX_KEY_PASSWORD")
+val releaseSigningReady = listOf(releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword)
+    .all { !it.isNullOrBlank() }
+
 android {
     namespace = "dev.polarzen.chatbox"
     compileSdk = 35
@@ -13,6 +22,21 @@ android {
         targetSdk = 35
         versionCode = 27
         versionName = "0.1.27"
+    }
+    if (releaseSigningReady) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        if (releaseSigningReady) {
+            getByName("release") { signingConfig = signingConfigs.getByName("release") }
+        }
     }
     buildFeatures { compose = true }
     compileOptions {
