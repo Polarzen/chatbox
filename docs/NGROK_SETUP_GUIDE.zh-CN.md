@@ -1,6 +1,6 @@
 # Chat Box 手机连接（ngrok）配置引导
 
-> 适用版本：Windows 0.1.26 / Android 0.1.23+。本文由排查生成，对应仓库 `shared_service/device_tunnel.py` 的实际校验逻辑。
+> 适用版本：Windows 0.1.27 / Android 0.1.23+。本文由排查生成，对应仓库 `shared_service/device_tunnel.py` 的实际校验逻辑。
 
 ## 这一步在做什么
 
