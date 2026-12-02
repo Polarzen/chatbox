@@ -1,8 +1,8 @@
 == release apk directory ==
 total 7584
--rw-r--r-- 1 runner runner 7754784 Dec  2 07:57 app-release.apk
-drwxr-xr-x 4 runner runner    4096 Dec  2 07:57 baselineProfiles
--rw-r--r-- 1 runner runner     712 Dec  2 07:57 output-metadata.json
+-rw-r--r-- 1 runner runner 7754784 Dec  2 08:00 app-release.apk
+drwxr-xr-x 4 runner runner    4096 Dec  2 08:00 baselineProfiles
+-rw-r--r-- 1 runner runner     712 Dec  2 08:00 output-metadata.json
 build_tools=/usr/local/lib/android/sdk/build-tools/37.0.0
 chosen apk=app/build/outputs/apk/release/app-release.apk
 == zipalign -c 4 ==
@@ -33,4 +33,4 @@ targetSdkVersion:'35'
 uses-permission: name='android.permission.INTERNET'
 uses-permission: name='android.permission.CAMERA'
 == digest ==
-5790ca61cbd3984aad03320320676b5af0f4683b374f75065de1b6ea549ef94c  Chatbox-0.1.27.apk
+9d62d4d4f529668351f73383dac0c17a7c8c930284dab90d3ebccbb92f82aa05  Chatbox-0.1.27.apk
