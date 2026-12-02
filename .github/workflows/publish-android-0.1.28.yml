@@ -49,23 +49,69 @@ jobs:
           chmod 600 "$CHATBOX_KEYSTORE_FILE"
       - name: Build the signed release APK
         run: bash ./gradlew --no-daemon :app:assembleRelease
+      - name: Inspect the built APK
+        run: |
+          set -euo pipefail
+          : > signing-report.txt
+          {
+            echo "== release apk directory =="
+            ls -l app/build/outputs/apk/release/ || true
+            build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+            echo "build_tools=$build_tools"
+            apk=app/build/outputs/apk/release/app-release.apk
+            if [ ! -f "$apk" ]; then apk=app/build/outputs/apk/release/app-release-signed.apk; fi
+            echo "chosen apk=$apk"
+            test -f "$apk"
+            cp "$apk" Chatbox-0.1.28.apk
+            echo "== zipalign -c 4 =="
+            "$build_tools/zipalign" -c 4 "$apk" && echo "zipalign-ok" || echo "zipalign-FAILED $?"
+            echo "== apksigner verify =="
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk" > apksigner-out.txt 2>&1 || echo "apksigner-exit=$?"
+            cat apksigner-out.txt
+            echo "== aapt2 badging (head) =="
+            "$build_tools/aapt2" dump badging "$apk" > badging.txt 2>&1 || true
+            head -5 badging.txt
+            echo "== digest =="
+            sha256sum Chatbox-0.1.28.apk
+          } 2>&1 | tee -a signing-report.txt
+          delimited=$(cat signing-report.txt || true)
+          {
+            echo 'REPORT_BEGIN'
+            printf '%s\n' "$delimited"
+            echo 'REPORT_END'
+          } > report-block.txt
+      - name: Publish the inspection report on the trigger branch
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cp signing-report.txt android-signing-report.txt || echo "no report" > android-signing-report.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android-signing-report.txt
+          git commit -m "Record Android signing inspection report" || echo "nothing to commit"
+          git push origin HEAD:release/android-0.1.28 || echo "push skipped"
       - name: Verify identity, signature and alignment
         run: |
           set -euo pipefail
+          build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           apk=app/build/outputs/apk/release/app-release.apk
           if [ ! -f "$apk" ]; then apk=app/build/outputs/apk/release/app-release-signed.apk; fi
           test -f "$apk"
-          build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           "$build_tools/zipalign" -c 4 "$apk"
-          "$build_tools/apksigner" verify --verbose --print-certs "$apk" > signed-cert.txt
-          test "$(grep -c 'certificate SHA-256 digest:' signed-cert.txt)" -eq 1
-          actual=$(grep -i 'Signer #1 certificate SHA-256 digest:' signed-cert.txt | head -1 | sed 's/.*digest: *//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          # Newer build-tools print "V2 Signer: certificate SHA-256 digest: ..." while older
+          # ones print "Signer #1 certificate SHA-256 digest: ...". Accept either spelling and
+          # require exactly one distinct signing certificate.
+          digests=$(grep -i 'certificate SHA-256 digest:' apksigner-out.txt \
+            | sed 's/.*digest: *//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]' | sort -u)
+          echo "distinct signer cert digests:"; printf '%s\n' "$digests"
+          test "$(printf '%s\n' "$digests" | grep -c .)" -eq 1
+          actual=$(printf '%s\n' "$digests" | head -1)
           echo "signer cert sha256: $actual"
           test "$actual" = "$EXPECTED_CERT_SHA256"
-          "$build_tools/aapt2" dump badging "$apk" > badging.txt
           grep -F "package: name='dev.polarzen.chatbox' versionCode='28' versionName='0.1.28'" badging.txt
           grep -Fx "application-label:'Chat Box'" badging.txt
-          cp "$apk" Chatbox-0.1.28.apk
           sha256sum Chatbox-0.1.28.apk | tee apk-digest.txt
       - name: Attach the APK to the 0.1.28 release
         run: |
