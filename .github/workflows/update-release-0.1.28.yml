@@ -1,0 +1,32 @@
+name: Update the 0.1.28 release notes
+
+# The release body and title were written when only Windows was published.
+# This rewrites them from the repository copy so the published page matches
+# the assets that now include the signed Android package.
+on:
+  push:
+    branches: ['release/android-0.1.28']
+    paths: ['.release/0.1.28-notes/**']
+permissions:
+  contents: write
+concurrency: update-release-notes-0.1.28
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TAG: v0.1.28
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Rewrite the release title and notes
+        run: |
+          set -euo pipefail
+          test -f docs/releases/windows-0.1.28.md
+          gh release edit "$TAG" --repo "$GH_REPO" \
+            --title "Chat Box 0.1.28 (Windows 与 Android)" \
+            --notes-file docs/releases/windows-0.1.28.md
+          gh release view "$TAG" --repo "$GH_REPO" --json name,assets --jq '{name, assets: [.assets[].name]}'
