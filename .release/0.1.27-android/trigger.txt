@@ -1,1 +1,1 @@
-signing trigger 2026-12-02T07:53:23.978Z
+signing trigger 2026-12-02T07:56:19.154Z (retry with diagnostics)
