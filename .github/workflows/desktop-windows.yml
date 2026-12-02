@@ -162,6 +162,8 @@ jobs:
           ref: 61335414433db721b3f7ecc93f90deafe0a59d78
           path: upstream-inbox-test
           persist-credentials: false
+      - name: Verify the reply media patch applies to AstrBot 4.29.4
+        run: python3 -B integrations/apply_chatbox_media.py upstream-inbox-test --dry-run
       - name: Verify the inbox adapter on stock and context-enabled AstrBot
         working-directory: upstream-inbox-test
         shell: bash
