@@ -344,6 +344,7 @@ class SharedServiceTests(unittest.TestCase):
         self.assertEqual(self.upstream.messages(), ["等待"])
         self.upstream.release.set()
         final = self.await_turn(guest, identifier, "complete", "片段完成〔图片〕")
+        self.assertEqual(final["media"], [{"type": "image", "id": "attachment-fixture"}])
         self.success(guest.request("send", payload))
         self.assertEqual(guest.request("send", dict(payload, question="改写"))[0], 409)
         self.assertEqual(self.page(owner)["turns"], [final])

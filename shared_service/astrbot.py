@@ -11,6 +11,17 @@ MAX_EVENT_BYTES = 4 * 1024 * 1024
 HIDDEN_CHAINS = {"reasoning", "tool_call", "tool_call_result", "agent_stats"}
 MARKERS = {"image": "[IMAGE]", "record": "[RECORD]"}
 HINTS = {"image": "〔图片〕", "record": "〔语音〕"}
+MAX_MEDIA = 16
+MAX_MEDIA_ID = 512
+
+
+def media_handle(value):
+    """Return a usable attachment handle, or None for placeholder-only media."""
+    if isinstance(value, str):
+        value = value.strip()
+        if 0 < len(value) <= MAX_MEDIA_ID:
+            return value
+    return None
 
 
 def frames(response):
@@ -40,12 +51,16 @@ def read_reply(response, publish):
     pending = ""
     media = None
     count = 0
+    attachments = []
 
     def flush_media():
         nonlocal committed, count, media
         if count:
             committed += HINTS[media] * count
             media, count = None, 0
+
+    def publish_all():
+        publish(committed + pending, list(attachments))
 
     try:
         for frame in frames(response):
@@ -74,35 +89,48 @@ def read_reply(response, publish):
                     saved = detail.get("type")
                     if saved != media:
                         flush_media()
-                    valid_id = isinstance(detail.get("id"), str) and detail["id"].strip()
-                    if saved in HINTS and (valid_id or saved == "record"):
+                    handle = media_handle(detail.get("id"))
+                    if saved in HINTS and (handle or saved == "record"):
                         if count:
                             count -= 1
                             if not count:
                                 media = None
+                        # The placeholder keeps text-only clients readable; the handle
+                        # lets image-capable clients fetch the real attachment.
                         committed += HINTS[saved]
+                        if handle and len(attachments) < MAX_MEDIA:
+                            attachments.append({"type": saved, "id": handle})
                     else:
                         flush_media()
                 elif kind != "plain":
                     flush_media()
             elif kind == "end":
                 flush_media()
-                publish(committed + pending)
+                publish_all()
                 return
             elif kind == "error":
                 raise ValueError("上游报告失败")
             else:
                 continue
-            publish(committed + pending)
+            publish_all()
         raise ValueError("上游未确认结束")
     finally:
         if count:
             flush_media()
+            publish_all()
             publish(committed + pending)
 
 
 class NotDispatched(Exception):
     """No chat request was sent, or AstrBot explicitly denied authorization."""
+
+
+class MediaNotFound(Exception):
+    """AstrBot has no attachment with that id."""
+
+
+class MediaTooLarge(Exception):
+    """The attachment exceeds what the bridge will relay."""
 
 
 class SessionIndexError(Exception):
@@ -238,6 +266,38 @@ def preview_context(base, key, username, session, question, context, verify_base
         return result
     except (OSError, http.client.HTTPException, NotDispatched, ValueError, TypeError, KeyError, RecursionError):
         return unavailable()
+
+
+MAX_MEDIA_BYTES = 4 * 1024 * 1024
+
+
+def fetch_media(base, key, attachment_id, verify_base=None):
+    """Return (bytes, content_type) for one attachment id, or raise NotDispatched."""
+    if not isinstance(attachment_id, str) or not attachment_id.strip():
+        raise NotDispatched("缺少附件编号。")
+    query = urlencode({"attachment_id": attachment_id.strip()})
+    with connected(base, 30, verify_base) as (connection, prefix):
+        connection.request("GET", prefix + "/api/v1/file?" + query, headers={
+            "Authorization": "Bearer " + key,
+            "Accept": "image/*, audio/*, application/octet-stream",
+        })
+        with connection.getresponse() as response:
+            if response.status in (401, 403):
+                raise NotDispatched("AstrBot 拒绝读取该附件，请检查密钥的 file 权限。")
+            if response.status == 404:
+                raise MediaNotFound()
+            if not 200 <= response.status < 300:
+                raise NotDispatched("AstrBot 未返回可用附件。")
+            length = response.getheader("Content-Length")
+            if length and length.isdigit() and int(length) > MAX_MEDIA_BYTES:
+                raise MediaTooLarge()
+            raw = response.read(MAX_MEDIA_BYTES + 1)
+            content_type = response.headers.get_content_type()
+    if len(raw) > MAX_MEDIA_BYTES:
+        raise MediaTooLarge()
+    if not raw:
+        raise NotDispatched("AstrBot 返回了空附件。")
+    return raw, content_type
 
 
 def send(base, key, username, session, question, publish, verify_base=None, *,

@@ -126,12 +126,21 @@ private fun DesktopReplyAttachment(
     var bitmap by remember(key) { mutableStateOf<ImageBitmap?>(null) }
     var validated by remember(key, generation) { mutableStateOf<ValidatedAudio?>(null) }
     var checked by remember(key) { mutableStateOf(false) }
+    var autoFetched by remember(key) { mutableStateOf(false) }
     LaunchedEffect(key, generation) {
         when (key.type) {
             ReplyAttachmentType.IMAGE -> bitmap = withContext(Dispatchers.IO) { imageCache.read(key.profileId, key.attachmentId) }
             ReplyAttachmentType.AUDIO -> validated = withContext(Dispatchers.IO) { audioCache.readAudio(key.profileId, key.attachmentId) }
         }
         checked = true
+    }
+    // Shared sessions only carry the attachment handle, so fetch the bytes once on first view.
+    LaunchedEffect(key, checked, retrying, failure) {
+        if (checked && bitmap == null && validated == null && retryEnabled && !retrying &&
+            failure == null && !autoFetched) {
+            autoFetched = true
+            onRetry(key)
+        }
     }
     val audio = validated
     val image = bitmap

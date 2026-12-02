@@ -22,13 +22,37 @@ internal fun sharedAddress(input: String, allowLoopback: Boolean): String {
     return uri.toASCIIString().trimEnd('/')
 }
 
-internal data class SharedTurn(val seq: Long, val id: String, val question: String, val answer: String, val status: String) {
+/** One attachment handle carried by a reply; bytes are fetched separately. */
+internal data class SharedMedia(val type: String, val id: String)
+
+internal data class SharedTurn(
+    val seq: Long, val id: String, val question: String, val answer: String, val status: String,
+    val media: List<SharedMedia> = emptyList(),
+) {
     companion object {
+        private const val MAX_MEDIA = 16
+
         fun read(value: JSONObject): SharedTurn = SharedTurn(
             value.getLong("seq").also { require(it > 0) }, value.getString("id").also { require(it.isNotBlank()) },
             value.getString("question"), value.getString("answer"),
-            value.getString("status").also { require(it == "running" || it == "complete" || it == "unknown") }
+            value.getString("status").also { require(it == "running" || it == "complete" || it == "unknown") },
+            media = media(value.optJSONArray("media")),
         )
+
+        private fun media(rows: org.json.JSONArray?): List<SharedMedia> {
+            if (rows == null) return emptyList()
+            val result = ArrayList<SharedMedia>(minOf(rows.length(), MAX_MEDIA))
+            for (i in 0 until rows.length()) {
+                if (result.size == MAX_MEDIA) break
+                val row = rows.optJSONObject(i) ?: continue
+                val type = row.optString("type")
+                val id = row.optString("id").trim()
+                if ((type == "image" || type == "record") && id.isNotEmpty() && id.length <= 512) {
+                    result.add(SharedMedia(type, id))
+                }
+            }
+            return result
+        }
     }
 }
 

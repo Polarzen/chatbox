@@ -525,6 +525,16 @@ internal class DesktopStore(private val file: Path) {
                         check(projection.answer == row.answer && projection.status == row.status) { "媒体回执与本机结果不同。" }
                         entryToJson(native.copy(status = status))
                     } else JSONObject().put("question", row.question).put("answer", row.answer).put("status", status)
+                    if (local == null && row.media.isNotEmpty()) {
+                        // Reply attachments travel as handles; bytes are fetched on first view.
+                        val attachments = row.media.map {
+                            ReplyAttachment(
+                                it.id, row.answer.length,
+                                if (it.type == "image") ReplyAttachmentType.IMAGE else ReplyAttachmentType.AUDIO,
+                            )
+                        }
+                        result.put("replyAttachments", replyAttachmentsToJson(attachments, row.answer))
+                    }
                     // Proven local aliases can receive the same operation before or after its sender.
                     val sentAt = operation?.let { timestamp(it, "sentAt") } ?: related.firstNotNullOfOrNull { alias ->
                         val queued = alias.optJSONArray("deviceQueue")?.optJSONObject(0)

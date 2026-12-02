@@ -35,7 +35,9 @@ MAX_QUESTION = 64 * 1024
 MAX_REPLY = 4 * 1024 * 1024
 REPLY_WRITE_INTERVAL = 0.1
 CODE_LIFETIME = 600
-TURN_FIELDS = "seq, id, question, answer, status"
+TURN_FIELDS = "seq, id, question, answer, status, media"
+MAX_MEDIA = 16
+MAX_MEDIA_ID = 512
 
 SCHEMA = """
 CREATE TABLE config(instance TEXT PRIMARY KEY, upstream TEXT NOT NULL, launcher_id TEXT);
@@ -52,9 +54,29 @@ CREATE TABLE turns(room TEXT NOT NULL REFERENCES rooms, seq INTEGER NOT NULL, id
                    question TEXT NOT NULL, answer TEXT NOT NULL,
                    status TEXT NOT NULL CHECK(status IN ('running','complete','unknown')),
                    needs_review INTEGER NOT NULL DEFAULT 0,
+                   media TEXT NOT NULL DEFAULT '[]',
                    PRIMARY KEY(room,seq), UNIQUE(room,id));
 CREATE UNIQUE INDEX one_running ON turns(room) WHERE status='running';
 """
+
+
+def media_json(media):
+    """Encode bounded attachment handles for storage and transport."""
+    rows = []
+    for item in media or ():
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("type")
+        handle = item.get("id")
+        if kind not in ("image", "record") or not isinstance(handle, str):
+            continue
+        handle = handle.strip()
+        if not handle or len(handle) > MAX_MEDIA_ID:
+            continue
+        rows.append({"type": kind, "id": handle})
+        if len(rows) == MAX_MEDIA:
+            break
+    return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
 
 class ApiError(Exception):
@@ -110,8 +132,16 @@ def database(path, write=False, *, rebuild_rooms=False):
             yield db
 
 
+def migrate_turn_media(db):
+    """Add the media column to databases created before attachment handles existed."""
+    columns = {row[1] for row in db.execute("PRAGMA table_info(turns)")}
+    if "media" not in columns:
+        db.execute("ALTER TABLE turns ADD COLUMN media TEXT NOT NULL DEFAULT '[]'")
+
+
 def migrate_database(path):
     with database(path, write=True, rebuild_rooms=True) as db:
+        migrate_turn_media(db)
         device_routes.migrate_routes(db)
         migrate_profiles(db)
         device_api_module().migrate_device(db)
@@ -286,7 +316,7 @@ def check_unclaimed(db, upstream, session):
 
 def find_turn(db, room, turn_id):
     row = db.execute(f"SELECT {TURN_FIELDS} FROM turns WHERE room=? AND id=?", (room, turn_id)).fetchone()
-    return dict(row) if row else None
+    return turn_dict(row) if row else None
 
 
 def number(params, name, default, minimum, maximum):
@@ -299,11 +329,26 @@ def number(params, name, default, minimum, maximum):
     return result
 
 
+def turn_dict(row):
+    """Materialise one turn row, decoding the stored attachment handles."""
+    turn = dict(row)
+    raw = turn.get("media")
+    if isinstance(raw, str):
+        try:
+            decoded = json.loads(raw)
+        except ValueError:
+            decoded = []
+        turn["media"] = decoded if isinstance(decoded, list) else []
+    elif raw is None:
+        turn["media"] = []
+    return turn
+
+
 def turn_page(rows, limit):
     turns = []
     page_bytes = 0
     for row in rows:
-        turn = dict(row)
+        turn = turn_dict(row)
         size = len(encoded(turn))
         if turns and (len(turns) >= limit or page_bytes + size > MAX_BODY):
             return {"turns": turns, "more": True}
@@ -316,7 +361,8 @@ PROFILE_READ = {"/v1/profile/" + action for action in ("sessions", "turns", "tur
 PROFILE_WRITE = {"/v1/profile/" + action for action in
                  ("create", "invite", "join", "revoke", "status", "session", "import", "remove", "send")}
 DEVICE_READ = {"/v1/device/" + action for action in
-               ("health", "me", "profiles", "sessions", "turns", "turn", "operation", "devices", "chat-preferences", "theme")}
+               ("health", "me", "profiles", "sessions", "turns", "turn", "operation", "devices",
+                "chat-preferences", "theme", "media")}
 DEVICE_WRITE = {"/v1/device/" + action for action in
                 ("invite", "preview", "join", "endpoint", "prove", "revoke", "profile", "session", "import",
                  "start", "send", "remove", "media-begin", "media-end", "chat-preferences", "claim-context-reminder",
@@ -500,34 +546,38 @@ class Service:
             raise ApiError(503, "服务正在停止，请查询该轮结果。")
         return 202, result
 
-    def finish(self, room, turn_id, status, needs_review, *, answer=None):
+    def finish(self, room, turn_id, status, needs_review, *, answer=None, media=None):
         with database(self.path, write=True) as db:
-            if db.execute("UPDATE turns SET status=?,needs_review=?,answer=COALESCE(?,answer) "
-                          "WHERE room=? AND id=? AND status='running'",
-                          (status, needs_review, answer, room, turn_id)).rowcount:
+            if db.execute("UPDATE turns SET status=?,needs_review=?,answer=COALESCE(?,answer),"
+                          "media=COALESCE(?,media) WHERE room=? AND id=? AND status='running'",
+                          (status, needs_review, answer, media, room, turn_id)).rowcount:
                 if status == "complete" or needs_review:
                     db.execute("UPDATE profile_sessions SET fresh=0 WHERE room=? AND fresh=1", (room,))
                 profile_activity(db, room)
 
     def generate(self, room, turn_id, username, session, question, *, legacy=False, context=None, revision=None):
         latest_answer = stored_answer = ""
+        latest_media = stored_media = "[]"
         next_write = None
 
-        def publish(answer):
-            nonlocal latest_answer, stored_answer, next_write
+        def publish(answer, media=()):
+            nonlocal latest_answer, stored_answer, latest_media, stored_media, next_write
+            encoded = media_json(media)
             if answer != latest_answer:
                 if len(answer.encode("utf-8")) > MAX_REPLY:
                     raise ValueError("回复超过大小限制")
                 latest_answer = answer
-            if answer == stored_answer:
+            latest_media = encoded
+            if answer == stored_answer and encoded == stored_media:
                 return
             now = time.monotonic()
             if next_write is not None and now < next_write:
                 return
             with database(self.path, write=True) as db:
-                db.execute("UPDATE turns SET answer=? WHERE room=? AND id=? AND status='running'",
-                           (answer, room, turn_id))
+                db.execute("UPDATE turns SET answer=?,media=? WHERE room=? AND id=? AND status='running'",
+                           (answer, encoded, room, turn_id))
             stored_answer = answer
+            stored_media = encoded
             next_write = now + REPLY_WRITE_INTERVAL
 
         status = "unknown"
@@ -566,7 +616,8 @@ class Service:
                 accept_context()
             # Publish the last valid snapshot and its outcome in one transaction, even after EOF/error.
             self.finish(room, turn_id, status, needs_review,
-                        answer=latest_answer if latest_answer != stored_answer else None)
+                        answer=latest_answer if latest_answer != stored_answer else None,
+                        media=latest_media if latest_media != stored_media else None)
 
 
 def profile_code(db, profile):
@@ -749,7 +800,7 @@ class ProfileApi:
                                      (member["room"], profile, sid, turn_id)).fetchone()
                 if not row:
                     raise ApiError(404, "找不到此轮对话。")
-                return dict(row)
+                return turn_dict(row)
             after = number(params, "after", 0, 0, 2**63 - 1)
             limit = number(params, "limit", 50, 1, 100)
             rows = db.execute(f"SELECT * FROM ({query}) WHERE seq>? ORDER BY seq LIMIT ?", (*args, after, limit + 1))

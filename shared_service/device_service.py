@@ -1,7 +1,9 @@
 """Device pairing and explicitly shared native profiles on a local Chatbox instance."""
 
-import hmac
+import base64
 import hashlib
+import hmac
+import http.client
 import secrets
 import sqlite3
 import time
@@ -301,6 +303,10 @@ class DeviceApi:
                 if not offset and rows and self.inbox:
                     self.inbox.wake(token)
                 return dict(revision=revision, more=len(rows)>limit, sessions=[session_json(r) for r in rows[:limit]])
+            if action == "media":
+                core.fields(params, ("id",))
+                handle = core.string({"id": params["id"][0]}, "id", max_bytes=core.MAX_MEDIA_ID)
+                return {"media": self.media_body(db, device, handle)}
             if action not in ("turn", "turns"):
                 raise core.ApiError(404, "接口不存在。")
             keys = {"profile", "sid"}
@@ -311,7 +317,8 @@ class DeviceApi:
                 query = f"SELECT {core.TURN_FIELDS} FROM turns WHERE room=?"
                 args = (entry["room"],)
             else:
-                query = f"SELECT {core.TURN_FIELDS} FROM profile_imports WHERE profile=? AND sid=?"
+                query = ("SELECT seq, id, question, answer, status, '[]' AS media "
+                         "FROM profile_imports WHERE profile=? AND sid=?")
                 args = (profile, sid)
             if action == "turns":
                 after = core.number(params, "after", 0, 0, 2**63-1)
@@ -324,13 +331,38 @@ class DeviceApi:
             identifier = core.request_id(params["id"][0])
             row = db.execute(query + " AND id=?", (*args, identifier)).fetchone()
             if not row and entry["ready"]:
-                row = db.execute("""SELECT t.seq,p.id,t.question,t.answer,t.status FROM profile_imports p
+                row = db.execute("""SELECT t.seq,p.id,t.question,t.answer,t.status,t.media FROM profile_imports p
                                     JOIN turns t ON t.room=? AND t.seq=p.seq
                                     WHERE p.profile=? AND p.sid=? AND p.id=?""",
                                  (entry["room"], profile, sid, identifier)).fetchone()
             if not row:
                 raise core.ApiError(404, "找不到此轮对话。")
-            return dict(row)
+            return core.turn_dict(row)
+
+    def media_body(self, db, device, attachment_id):
+        """Fetch one attachment through AstrBot and return it for the paired device.
+
+        Single-user deployments keep one upstream and one administrator key, so the
+        device token alone authorises the read; the bytes never leave the PC except
+        to a paired device holding a valid token.
+        """
+        try:
+            base, key, verify = self.routes.target(self.service.default_upstream)
+        except core.astrbot.NotDispatched as exc:
+            raise core.ApiError(409, "此实例尚无可用的 AstrBot 上游。") from exc
+        try:
+            raw, content_type = core.astrbot.fetch_media(base, key, attachment_id, verify)
+        except core.astrbot.MediaNotFound as exc:
+            raise core.ApiError(404, "找不到该附件。") from exc
+        except core.astrbot.MediaTooLarge as exc:
+            raise core.ApiError(413, "附件超过传输上限。") from exc
+        except (core.astrbot.NotDispatched, OSError, http.client.HTTPException) as exc:
+            raise core.ApiError(409, "暂时无法从 AstrBot 读取该附件。") from exc
+        return {
+            "type": "image" if content_type.startswith("image/") else "record",
+            "contentType": content_type,
+            "data": base64.b64encode(raw).decode("ascii"),
+        }
 
     def write(self, action, token, body):
         if action == "context-preview":
