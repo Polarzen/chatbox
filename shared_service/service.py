@@ -330,17 +330,23 @@ def number(params, name, default, minimum, maximum):
 
 
 def turn_dict(row):
-    """Materialise one turn row, decoding the stored attachment handles."""
+    """Materialise one turn row, decoding the stored attachment handles.
+
+    The key is omitted when a reply carried no media so text-only payloads keep
+    exactly the shape older clients already expect.
+    """
     turn = dict(row)
     raw = turn.get("media")
+    decoded = []
     if isinstance(raw, str):
         try:
             decoded = json.loads(raw)
         except ValueError:
             decoded = []
-        turn["media"] = decoded if isinstance(decoded, list) else []
-    elif raw is None:
-        turn["media"] = []
+    if isinstance(decoded, list) and decoded:
+        turn["media"] = decoded
+    else:
+        turn.pop("media", None)
     return turn
 
 
@@ -786,7 +792,8 @@ class ProfileApi:
                 query = f"SELECT {TURN_FIELDS} FROM turns WHERE room=?"
                 args = (member["room"],)
             else:
-                query = f"SELECT {TURN_FIELDS} FROM profile_imports WHERE profile=? AND sid=?"
+                query = ("SELECT seq, id, question, answer, status, '[]' AS media "
+                         "FROM profile_imports WHERE profile=? AND sid=?")
                 args = (profile, sid)
             if action == "turn":
                 turn_id = request_id(params["id"][0])
@@ -794,7 +801,7 @@ class ProfileApi:
                 if not row and member["ready"]:
                     # Cached IDs from before room attachment remain valid for the same
                     # exact immutable prefix position. A new page still uses the room UUID.
-                    row = db.execute("""SELECT t.seq,p.id,t.question,t.answer,t.status FROM profile_imports p
+                    row = db.execute("""SELECT t.seq,p.id,t.question,t.answer,t.status,t.media FROM profile_imports p
                                         JOIN turns t ON t.room=? AND t.seq=p.seq
                                         WHERE p.profile=? AND p.sid=? AND p.id=?""",
                                      (member["room"], profile, sid, turn_id)).fetchone()

@@ -237,8 +237,7 @@ class DeviceServiceTests(unittest.TestCase):
         self.assertEqual(self.history(self.pc, profile, legacyToken=grant["token"])["reason"],"")
         rows = self.ok(self.get(self.pc,"turns",profile=profile,sid="chat-42"))["turns"]
         self.assertEqual([r["id"] for r in rows],[original_id])
-        self.assertEqual(self.ok(self.get(self.pc,"turn",profile=profile,sid="chat-42",id=alias["id"])),
-                         dict(seq=1, media=[], **alias))
+        self.assertEqual(self.ok(self.get(self.pc,"turn",profile=profile,sid="chat-42",id=alias["id"])),dict(seq=1,**alias))
         phone, _ = self.guest()
         media = dict(profile=profile,sid="chat-42",id=uid(),question="照片记录")
         self.assertEqual(self.post(phone,"media-begin",**media)[0],403)
@@ -356,8 +355,7 @@ class DeviceServiceTests(unittest.TestCase):
         profile = self.profile(self.pc,"A",legacyToken=old["token"])
         self.assertEqual(profile,old["profile"])
         self.assertEqual([p["profile"] for p in self.ok(self.get(phone,"profiles"))["profiles"]],[profile])
-        self.assertEqual(self.ok(self.get(phone,"turns",profile=profile,sid="chat-42"))["turns"],
-                         [dict(seq=1, media=[], **original)])
+        self.assertEqual(self.ok(self.get(phone,"turns",profile=profile,sid="chat-42"))["turns"],[dict(seq=1,**original)])
         later = dict(sid="future",title="后续原档案记录",activity=20,total=1)
         self.ok(legacy.request("profile/session",later))
         self.ok(legacy.request("profile/import",dict(sid="future",start=0,turns=[original])))
