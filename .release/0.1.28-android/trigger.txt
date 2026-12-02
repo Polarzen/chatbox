@@ -1,1 +1,1 @@
-signing trigger 2026-12-02T10:41:56.818Z
+signing trigger 2026-12-02T10:45:23.886Z (fixed verify)
