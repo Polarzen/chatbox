@@ -1,1 +1,1 @@
-signing trigger 2026-12-02T07:56:19.154Z (retry with diagnostics)
+signing trigger 2026-12-02T07:59:12.759Z (cert digest format fix)

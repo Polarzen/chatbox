@@ -100,10 +100,14 @@ jobs:
           if [ ! -f "$apk" ]; then apk=app/build/outputs/apk/release/app-release-signed.apk; fi
           test -f "$apk"
           "$build_tools/zipalign" -c 4 "$apk"
-          cert_count=$(grep -c 'certificate SHA-256 digest:' apksigner-out.txt || true)
-          echo "cert_count=$cert_count"
-          test "$cert_count" -eq 1
-          actual=$(grep -i 'Signer #1 certificate SHA-256 digest:' apksigner-out.txt | head -1 | sed 's/.*digest: *//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')
+          # Newer build-tools print "V2 Signer: certificate SHA-256 digest: ..." while older
+          # ones print "Signer #1 certificate SHA-256 digest: ...". Accept either spelling and
+          # require exactly one distinct signing certificate.
+          digests=$(grep -i 'certificate SHA-256 digest:' apksigner-out.txt \
+            | sed 's/.*digest: *//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]' | sort -u)
+          echo "distinct signer cert digests:"; printf '%s\n' "$digests"
+          test "$(printf '%s\n' "$digests" | grep -c .)" -eq 1
+          actual=$(printf '%s\n' "$digests" | head -1)
           echo "signer cert sha256: $actual"
           test "$actual" = "$EXPECTED_CERT_SHA256"
           grep -F "package: name='dev.polarzen.chatbox' versionCode='27' versionName='0.1.27'" badging.txt
