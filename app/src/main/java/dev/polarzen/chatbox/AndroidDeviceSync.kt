@@ -96,15 +96,22 @@ internal fun deviceSendFailure(error: SharedHttpFailure, alreadyAccepted: Boolea
     else -> DeviceSendFailure.REJECTED
 }
 
-private fun SharedTurn.mobile() = MobileTurn(id, question, answer, when (status) {
-    "complete" -> "已完成"
-    "running" -> "回复中"
-    else -> "上次回复未确认"
-}, createdAt = 0)
+private fun SharedTurn.mobile(assets: Map<String, MobileAsset> = emptyMap()) = MobileTurn(
+    id, question, answer, when (status) {
+        "complete" -> "已完成"
+        "running" -> "回复中"
+        else -> "上次回复未确认"
+    },
+    replies = media.mapNotNull { handle ->
+        assets[handle.id]?.let { it.copy(remoteId = handle.id) }
+    },
+    createdAt = 0,
+)
 
 internal fun deviceMerge(native: MobileSession?, row: AndroidDeviceRow, turns: List<SharedTurn>,
-                         draft: String, legacyAlias: Boolean = false): MobileSession {
-    if (native == null) return MobileSession(row.sid, manualName = row.title, turns = turns.map { it.mobile() },
+                         draft: String, legacyAlias: Boolean = false,
+                         assets: Map<String, MobileAsset> = emptyMap()): MobileSession {
+    if (native == null) return MobileSession(row.sid, manualName = row.title, turns = turns.map { it.mobile(assets) },
         draft = MobileDraft(draft))
     if (turns.isEmpty()) return native
     val local = native.turns.associateBy { it.id }
@@ -117,7 +124,7 @@ internal fun deviceMerge(native: MobileSession?, row: AndroidDeviceRow, turns: L
             candidate.id !in used && imported.question == turn.question && imported.answer == turn.answer &&
                 imported.status == turn.status
         }?.first
-        if (original == null) turn.mobile() else {
+        if (original == null) turn.mobile(assets) else {
             used += original.id
             original
         }
@@ -162,6 +169,8 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
     private var selection by mutableStateOf<AndroidDeviceRow?>(null)
     private var focused by mutableStateOf<DeviceLocalKey?>(null)
     private var bodies by mutableStateOf(emptyMap<DeviceRoomKey,List<SharedTurn>>())
+    private var mediaAssets by mutableStateOf(emptyMap<String, MobileAsset>())
+    private var mediaAttempts by mutableStateOf(emptySet<String>())
     private var bodyEpoch = 0L
     private var trustedAddresses = emptySet<String>()
     private var savedProfiles = emptyList<DeviceProfile>()
@@ -337,7 +346,8 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
     }
     val chat: MobileSession? get() = current?.let { row ->
         deviceMerge(localKey(row)?.let(::localSession), row, bodies[row.key].orEmpty(),
-            (draftEdits[row.key] ?: drafts[row.key])?.text.orEmpty(),links.any { it.remote == row.key && it.legacyAlias })
+            (draftEdits[row.key] ?: drafts[row.key])?.text.orEmpty(),links.any { it.remote == row.key && it.legacyAlias },
+            mediaAssets)
     }
     val busy get() = current?.let { isBusy(it) } ?: false
     private fun isBusy(row: AndroidDeviceRow): Boolean = pending.any { it.key == row.key || (it.local != null && it.local == localKey(row)) } ||
@@ -367,13 +377,36 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
     fun nativeChat(base: String, session: MobileSession): MobileSession {
         if (!bound) return session
         val row = nativeRow(base,session)
-        return deviceMerge(session,row,bodies[row.key].orEmpty(),"",links.any { it.remote == row.key && it.legacyAlias })
+        return deviceMerge(session,row,bodies[row.key].orEmpty(),"",links.any { it.remote == row.key && it.legacyAlias },mediaAssets)
     }
 
     fun focusNative(base: String, sid: String) {
         focused = DeviceLocalKey(base,sid)
         if (bound) { readBodies(); scope.launch { refresh() } }
     }
+    /** Download reply attachments the computer relayed, once per attachment id. */
+    private fun hydrateMedia(grant: DeviceBinding, turns: List<SharedTurn>) {
+        val wanted = turns.flatMap { it.media }.map { it.id }.distinct()
+            .filter { it !in mediaAssets && it !in mediaAttempts }
+        if (wanted.isEmpty()) return
+        mediaAttempts = mediaAttempts + wanted
+        scope.launch {
+            for (id in wanted) {
+                val asset = try {
+                    withContext(Dispatchers.IO) {
+                        val payload = api.media(grant, id)
+                        cacheMobileReply(context, payload.type, payload.bytes)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (binding == grant && asset != null) mediaAssets = mediaAssets + (id to asset)
+            }
+        }
+    }
+
     private fun visibleKeys() = listOfNotNull(current?.key,focused?.let(::canonical)).distinct()
     private fun readBodies() {
         val keys = visibleKeys()
@@ -382,7 +415,10 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
         scope.launch {
             try {
                 val loaded = withContext(Dispatchers.IO) { keys.associateWith(store::turns) }
-                if (binding == grant && bodyEpoch == epoch) bodies = loaded
+                if (binding == grant && bodyEpoch == epoch) {
+                    bodies = loaded
+                    hydrateMedia(grant, loaded.values.flatten())
+                }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { if (binding == grant) notice = "无法读取本机设备会话缓存。" }
         }
@@ -499,6 +535,7 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
         binding = null; confirmed = false; online = false; selection = null; profiles = emptyList()
         directory = emptyList(); pending = emptyList(); links = emptyList(); drafts = emptyMap()
         hidden = emptySet(); retired = emptySet(); bodies = emptyMap(); draftEdits.clear(); lastRevision = null
+        mediaAssets = emptyMap(); mediaAttempts = emptySet()
         bodyEpoch++; trustedAddresses = emptySet(); savedProfiles = emptyList(); lastProbe.clear(); legacyReady = emptySet()
         cancelPreview()
         storageIssue = true

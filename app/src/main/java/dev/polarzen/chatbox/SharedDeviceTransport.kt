@@ -10,6 +10,10 @@ import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
+internal data class DeviceMedia(val type: String, val bytes: ByteArray)
+
+private const val MEDIA_LIMIT = 4 * 1024 * 1024
+
 internal data class DeviceBinding(
     val address: String, val instance: String, val device: String, val token: String, val owner: Boolean,
 ) {
@@ -352,6 +356,17 @@ internal class SharedDeviceTransport(private val allowLoopback: Boolean) {
 
     suspend fun operation(binding: DeviceBinding, id: String): DeviceOperation =
         readOperation(request(binding, "operation?id=${encode(id)}"), id)
+
+    /** Reply attachment bytes relayed by the paired computer. */
+    suspend fun media(binding: DeviceBinding, id: String): DeviceMedia {
+        require(id.isNotBlank() && id.length <= 512)
+        val row = request(binding, "media?id=" + encode(id)).getJSONObject("media")
+        val data = row.getString("data")
+        require(data.isNotEmpty())
+        val bytes = java.util.Base64.getDecoder().decode(data)
+        require(bytes.isNotEmpty() && bytes.size <= MEDIA_LIMIT) { "回复附件超过传输上限。" }
+        return DeviceMedia(row.getString("type"), bytes)
+    }
 
     /** Owner-side acknowledgement that a stuck turn is no longer running upstream. */
     suspend fun resolve(binding: DeviceBinding, profile: String, sid: String, id: String): Boolean =
