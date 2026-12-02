@@ -523,16 +523,56 @@ internal fun DesktopScreen(
         }
     }
 
-    fun retryReplyAttachment(key: ReplyAttachmentKey) {
+    fun fetchReplyAttachmentViaDevice(key: ReplyAttachmentKey, onInitialSave: (() -> Unit)? = null) {
+        val sync = deviceSync ?: return
         val sessionKey = SessionKey(key.profileId, key.sessionId)
-        if (sessionKey != currentKey || sessionKey in deletedSessionKeys || isBusy || composerLockedNow() ||
-            isOffline || !connection.connected || connection.verifying) return
-        val target = runCatching { connection.snapshot() }.getOrNull()
-        if (target == null || target.profileId != key.profileId) {
-            notices[sessionKey] = "请先连接并验证当前服务，再获取回复${key.type.label}。"
+        if (sessionKey in deletedSessionKeys) return
+        fetchingAttachments[key]?.let { listeners ->
+            onInitialSave?.let(listeners::add)
             return
         }
-        fetchReplyAttachment(target, key)
+        fetchingAttachments[key] = listOfNotNull(onInitialSave).toMutableList()
+        thread(isDaemon = true, name = "chatbox-reply-attachment") {
+            val result = runCatching {
+                check(sessionKey !in deletedSessionKeys) { "会话已删除。" }
+                val bytes = kotlinx.coroutines.runBlocking { sync.fetchMedia(key.profileId, key.attachmentId) }
+                check(sessionKey !in deletedSessionKeys) { "会话已删除。" }
+                when (key.type) {
+                    ReplyAttachmentType.IMAGE -> replyImageCache.save(key.profileId, key.attachmentId, bytes)
+                    ReplyAttachmentType.AUDIO -> replyAudioCache.save(key.profileId, key.attachmentId, bytes)
+                }
+            }
+            SwingUtilities.invokeLater {
+                if (sessionKey in deletedSessionKeys) return@invokeLater
+                val listeners = fetchingAttachments.remove(key).orEmpty()
+                val failure = result.exceptionOrNull()
+                if (failure == null) {
+                    attachmentFailures = attachmentFailures - key
+                    cacheGeneration = cacheGeneration + (key to ((cacheGeneration[key] ?: 0) + 1))
+                    listeners.forEach { it() }
+                } else {
+                    attachmentFailures = attachmentFailures + (key to safeAttachmentFailureMessage(failure, key.type))
+                }
+            }
+        }
+    }
+
+    fun retryReplyAttachment(key: ReplyAttachmentKey) {
+        val sessionKey = SessionKey(key.profileId, key.sessionId)
+        val viaDevice = deviceSync?.manages(key.profileId) == true
+        if (sessionKey != currentKey || sessionKey in deletedSessionKeys || isBusy || composerLockedNow()) return
+        if (!viaDevice && (isOffline || !connection.connected || connection.verifying)) return
+        val target = runCatching { connection.snapshot() }.getOrNull()
+        if (target != null && target.profileId == key.profileId) {
+            fetchReplyAttachment(target, key)
+            return
+        }
+        if (viaDevice) {
+            // Shared sessions keep the attachment on this computer; fetch it through the relay.
+            fetchReplyAttachmentViaDevice(key)
+            return
+        }
+        notices[sessionKey] = "请先连接并验证当前服务，再获取回复${key.type.label}。"
     }
 
     fun startRequest(

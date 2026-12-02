@@ -168,6 +168,14 @@ internal class DesktopDeviceSync(
         }
     }
 
+    /** Reply attachment bytes relayed by this computer for a device-managed profile. */
+    suspend fun fetchMedia(profileId: String, attachmentId: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            check(manages(profileId)) { "此档案尚未启用设备共享。" }
+            val binding = owner(host("local"))
+            api.media(binding, attachmentId).bytes
+        }
+
     fun manages(profileId: String): Boolean = synchronized(store) {
         val p = store.profile(profileId) ?: return false
         if (!enabled || !native(p) && p.kind != "device") return false
