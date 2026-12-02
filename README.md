@@ -2,13 +2,13 @@
 
 Chat Box 是连接 AstrBot 的 Windows 与 Android 聊天客户端。两端配对一次，即可从「最近对话」查看历史、新建会话并继续聊天，也可选择仅在本机使用。
 
-## 下载 Windows 0.1.27 / Android 0.1.23
+## 下载 Windows 与 Android 0.1.27
 
 [中文安装指南（首次安装、覆盖升级与连接）](docs/Chatbox-Install-Guide.zh-CN.md)
 
-[Windows 0.1.27 安装包（MSI）](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-0.1.27.msi) · [Android 0.1.23 安装包（APK）](https://github.com/Polarzen/chatbox/releases/download/v0.1.23/Chatbox-0.1.23.apk) · [Windows SHA-256 校验文件](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/SHA256SUMS.txt) · [发布说明](https://github.com/Polarzen/chatbox/releases/tag/v0.1.27)
+[Windows 0.1.27 安装包（MSI）](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-0.1.27.msi) · [Android 0.1.27 安装包（APK）](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-0.1.27.apk) · [SHA-256 校验文件](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/SHA256SUMS.txt) · [发布说明](https://github.com/Polarzen/chatbox/releases/tag/v0.1.27)
 
-Windows 0.1.27 修复两端共享会话被上一轮结果未知的回复锁死的问题：电脑端会先解除该轮占用，再用原编号重试一次。本版另附[手机连接配置引导](docs/NGROK_SETUP_GUIDE.zh-CN.md)。完整卸载仍使用 **Uninstall Chat Box** 入口，也可下载[独立卸载工具](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-Uninstall-0.1.27.zip)，解压后运行 `uninstall.cmd`。[完整卸载说明](docs/WINDOWS_FULL_UNINSTALL.md)
+Windows 与 Android 0.1.27 修复两端共享会话被上一轮结果未知的回复锁死的问题：任一端都会先解除该轮占用，再用原编号重试一次。本版另附[手机连接配置引导](docs/NGROK_SETUP_GUIDE.zh-CN.md)。**Android 0.1.27 更换了签名密钥，从 0.1.23 升级必须先卸载旧版**，卸载会清除该应用私有的本机历史。完整卸载仍使用 **Uninstall Chat Box** 入口，也可下载[独立卸载工具](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-Uninstall-0.1.27.zip)，解压后运行 `uninstall.cmd`。[完整卸载说明](docs/WINDOWS_FULL_UNINSTALL.md)
 
 Windows 和安卓均显示为 **Chat Box**，使用相同的深紫色双气泡图标。
 

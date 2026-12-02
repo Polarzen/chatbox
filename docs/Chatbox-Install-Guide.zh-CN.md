@@ -1,11 +1,11 @@
-# Chat Box Windows 0.1.27 / Android 0.1.23 安装指南
+# Chat Box Windows 与 Android 0.1.27 安装指南
 
-在要使用 Chat Box 的设备上打开对应链接。Windows 0.1.27 修复共享会话被上一轮锁死的问题，Android 继续使用 0.1.23。Windows 安装包和独立卸载工具位于 [v0.1.27 发布页](https://github.com/Polarzen/chatbox/releases/tag/v0.1.27) 的 **Assets（附件）**；Android APK 位于 [v0.1.23 发布页](https://github.com/Polarzen/chatbox/releases/tag/v0.1.23)。
+在要使用 Chat Box 的设备上打开对应链接。0.1.27 修复共享会话被上一轮锁死的问题。Windows 安装包、Android 安装包和独立卸载工具都位于 [v0.1.27 发布页](https://github.com/Polarzen/chatbox/releases/tag/v0.1.27) 的 **Assets（附件）**。
 
 | 设备 | 下载安装包 |
 | --- | --- |
 | Windows x64 电脑 | [Chatbox-0.1.27.msi](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-0.1.27.msi) |
-| Android 8.0 及以上手机 | [Chatbox-0.1.23.apk](https://github.com/Polarzen/chatbox/releases/download/v0.1.23/Chatbox-0.1.23.apk) |
+| Android 8.0 及以上手机 | [Chatbox-0.1.27.apk](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-0.1.27.apk) |
 | Windows 独立完整卸载工具 | [Chatbox-Uninstall-0.1.27.zip](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/Chatbox-Uninstall-0.1.27.zip) |
 
 如果下载时看到 **404**，请先在当前浏览器登录有权访问此私有仓库的 GitHub 账号，再打开链接。
@@ -26,8 +26,8 @@
 
 ## Android
 
-1. **已有旧版时保留现有应用。** 先另存重要消息正文和原始附件，尤其是只在旧版远端缓存中可见的内容。依赖 0.1.20 手环原型功能的用户请保留原安装。[手环原型版本说明](https://github.com/Polarzen/chatbox/blob/v0.1.23/docs/CHAT_WINDOW_CONTEXT.md)
-2. 在手机浏览器的下载记录或文件管理器的「下载」中，点开 `Chatbox-0.1.23.apk`。如果系统询问是否允许此来源安装应用，按提示仅为当前浏览器或文件管理器开启「允许来自此来源的应用」，返回安装界面。
+1. **0.1.23 用户必须先卸载再安装。** 0.1.27 使用了新的签名密钥，系统不接受跨签名覆盖安装。卸载会清除该应用私有的本机会话历史、草稿和附件副本，电脑端与共享服务里的历史不受影响；请先在旧版中把要保留的正文发送到电脑端。已有旧版时另存原始附件，尤其是只在旧版远端缓存中可见的内容。依赖 0.1.20 手环原型功能的用户请保留原安装。[手环原型版本说明](https://github.com/Polarzen/chatbox/blob/v0.1.23/docs/CHAT_WINDOW_CONTEXT.md)
+2. 在手机浏览器的下载记录或文件管理器的「下载」中，点开 `Chatbox-0.1.27.apk`。如果系统询问是否允许此来源安装应用，按提示仅为当前浏览器或文件管理器开启「允许来自此来源的应用」，返回安装界面。
 3. 首次安装点「安装」。覆盖升级点「更新」或「安装」，需要与旧版签名一致的 APK。若系统提示签名不匹配，请保留现有应用及其数据，改用与旧版签名匹配的安装包。完成后点「打开」，也可在手机应用列表找到 **Chat Box**。
 
 ## 打开后怎样开始聊天？
@@ -40,12 +40,12 @@
 
 ## 核对安装包（可选）
 
-在安装前，可用 [Windows 0.1.27 的 SHA256SUMS.txt](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/SHA256SUMS.txt) 或 [Android 0.1.23 的 SHA256SUMS.txt](https://github.com/Polarzen/chatbox/releases/download/v0.1.23/SHA256SUMS.txt) 核对相应文件。在 Windows 上，打开保存安装包的文件夹，在地址栏输入 `powershell` 并按回车。只运行与你已下载文件对应的命令。
+在安装前，可用 [0.1.27 的 SHA256SUMS.txt](https://github.com/Polarzen/chatbox/releases/download/v0.1.27/SHA256SUMS.txt) 核对相应文件。在 Windows 上，打开保存安装包的文件夹，在地址栏输入 `powershell` 并按回车。只运行与你已下载文件对应的命令。
 
 | 已下载到电脑的文件 | PowerShell 命令 |
 | --- | --- |
 | Windows MSI | `Get-FileHash .\Chatbox-0.1.27.msi -Algorithm SHA256` |
 | Windows 独立卸载工具 | `Get-FileHash .\Chatbox-Uninstall-0.1.27.zip -Algorithm SHA256` |
-| Android APK | `Get-FileHash .\Chatbox-0.1.23.apk -Algorithm SHA256` |
+| Android APK | `Get-FileHash .\Chatbox-0.1.27.apk -Algorithm SHA256` |
 
 将输出的 `Hash` 与清单中**同名文件**的 SHA-256 值逐字核对，字母大小写可忽略。如果不同，请重新下载并核对一致后再安装。
