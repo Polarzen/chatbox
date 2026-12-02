@@ -436,6 +436,8 @@ class DeviceApi:
                 return 200, {}
             if action == "media-end":
                 return 200, self.media_end(db, device, body)
+            if action == "resolve":
+                return 200, self.resolve_turn(db, device, body)
             raise core.ApiError(404, "接口不存在。")
 
     def publish_profile(self, db, device, body):
@@ -744,6 +746,39 @@ class DeviceApi:
             return 202, dict(op, dispatch=True)
         status, op["turn"] = self.service.dispatch_turn(room, result, username, sid)
         return status, op
+
+    @staticmethod
+    def resolve_turn(db, device, body):
+        """Mark one stuck turn as resolved so its room can accept new messages.
+
+        Only the owner device may resolve. Media reservations stay behind the CLI
+        because only the source device knows whether its upload truly stopped.
+        """
+        core.fields(body, ("profile", "sid", "id"))
+        identifier = core.request_id(body["id"])
+        profile, sid = text_id(body, "profile"), text_id(body, "sid")
+        row = profile_row(db, device, profile)
+        if not device["owner"]:
+            raise core.ApiError(403, "仅档案主人设备可确认轮次结果。")
+        entry = session_row(db, device, profile, sid)
+        room = entry["room"] if "room" in entry.keys() else None
+        if not room:
+            raise core.ApiError(409, entry["reason"] or "此会话尚未同步完整。")
+        turn = db.execute("SELECT status,needs_review FROM turns WHERE room=? AND id=?",
+                          (room, identifier)).fetchone()
+        if not turn:
+            raise core.ApiError(404, "找不到此会话中的该轮记录。")
+        media = db.execute("""SELECT 1 FROM device_operations op WHERE op.id=? AND op.room=?
+                              AND op.action='media-begin'""", (identifier, room)).fetchone()
+        if media:
+            raise core.ApiError(409, core.MEDIA_RESOLVE_NOTICE)
+        if not turn["needs_review"] and turn["status"] != "running":
+            return {"resolved": False}
+        db.execute("UPDATE turns SET status='unknown',needs_review=0 WHERE room=? AND id=?",
+                   (room, identifier))
+        core.profile_activity(db, room)
+        db.execute("UPDATE profiles SET revision=revision+1 WHERE id=?", (profile,))
+        return {"resolved": True}
 
     @staticmethod
     def media_end(db, device, body):

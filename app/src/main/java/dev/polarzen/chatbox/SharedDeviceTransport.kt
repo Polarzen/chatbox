@@ -353,6 +353,10 @@ internal class SharedDeviceTransport(private val allowLoopback: Boolean) {
     suspend fun operation(binding: DeviceBinding, id: String): DeviceOperation =
         readOperation(request(binding, "operation?id=${encode(id)}"), id)
 
+    /** Owner-side acknowledgement that a stuck turn is no longer running upstream. */
+    suspend fun resolve(binding: DeviceBinding, profile: String, sid: String, id: String): Boolean =
+        request(binding, "resolve", target(profile, sid).put("id", id)).getBoolean("resolved")
+
     suspend fun remove(binding: DeviceBinding, profile: String, sid: String) {
         request(binding, "remove", target(profile, sid))
     }

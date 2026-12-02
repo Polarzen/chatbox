@@ -859,6 +859,14 @@ internal class AndroidDeviceSync(private val context: Context, private val app: 
             return
         } catch (e: SharedHttpFailure) {
             if (!checked && e.conflict != SharedConflict.CONTEXT_REJECTED) throw e
+            if (e.conflict == SharedConflict.UNRESOLVED && b.owner && found == null && !op.media) {
+                // Proceeding affirms the upstream is idle again; unlock the room and retry once.
+                api.resolve(b,op.key.profile,op.key.sid,op.id)
+                val retried = try { if (op.start) api.start(b,op.key.profile,op.key.sid,op.id,op.question)
+                    else api.send(b,op.key.profile,op.key.sid,op.id,op.question,op.contextRevision) }
+                catch (retry: SharedHttpFailure) { null }
+                if (retried != null) { acknowledge(op,retried); removePending(op); return }
+            }
             val accepted = found != null || op.media && store.pending().any { it.id == op.id && it.dispatched }
             when (deviceSendFailure(e,accepted)) {
                 DeviceSendFailure.KEEP_PENDING -> throw e

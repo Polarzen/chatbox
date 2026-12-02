@@ -755,6 +755,28 @@ internal class DesktopDeviceSync(
                     store.restoreRejectedDeviceDraft(key, pending.id, e.status)
                     error("上游已确认本次未派发。请核对草稿并重新预览。")
                 }
+                if (e.conflict == SharedConflict.UNRESOLVED && b.owner && pending.method.isEmpty()) {
+                    // The previous round failed with an unknown upstream outcome. Proceeding
+                    // affirms AstrBot is idle now; release the room and retry once.
+                    api.resolve(b, profile, sid, pending.id)
+                    val retried = try {
+                        when (method) {
+                            "start" -> api.start(b, profile, sid, pending.id, pending.question)
+                            "send" -> api.send(b, profile, sid, pending.id, pending.question, pending.contextRevision)
+                            else -> null
+                        }
+                    } catch (retry: SharedHttpFailure) { null }
+                    if (retried != null) {
+                        store.markDeviceSend(key, pending.id, method)
+                        check(retried.profile == profile && retried.sid == sid && retried.turn.id == pending.id) { "设备发送回执与本机操作不一致。" }
+                        if (method == "media" && pending.phase != "confirmed") {
+                            finishMedia(b, key, retried, pending, if (pending.id == mediaId) execute else null)
+                        }
+                        pull(b, key, profile, sid, 0L)
+                        created = true
+                        continue
+                    }
+                }
                 if (pending.method.isEmpty() && method == "send" && e.status == 409 && e.conflict == SharedConflict.OTHER &&
                     (pending.contextRevision != null || api.chatPreferences(b,profile,sid).recentTurns != null)) {
                     store.restoreRejectedDeviceDraft(key,pending.id,e.status)
@@ -857,7 +879,7 @@ internal class DesktopDeviceSync(
             409 -> when (e.conflict) {
                 SharedConflict.RUNNING -> "另一台设备正在生成回复。完成后会按原发送编号继续。"
                 SharedConflict.CONTEXT_REJECTED -> "上游已确认本次未派发，请核对草稿并重新预览。"
-                SharedConflict.UNRESOLVED -> "上一轮的上游执行结果未知，请先在 AstrBot 核对，待发编号已保留。"
+                SharedConflict.UNRESOLVED -> "上一轮的上游执行结果未知。已按当前状态解锁会话并重试一次；若再次出现，请先在 AstrBot 核对上游已空闲，待发编号已保留。"
                 SharedConflict.OTHER -> "服务未确认会话来源或操作状态，待发编号已保留。"
             }
             else -> "设备服务返回 HTTP ${e.status}。"
