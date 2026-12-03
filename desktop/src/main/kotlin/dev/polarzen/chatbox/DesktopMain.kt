@@ -1211,7 +1211,7 @@ internal fun DesktopScreen(
                     cacheGeneration = cacheGeneration,
                     failures = attachmentFailures,
                     retrying = retryingAttachments,
-                    retryEnabled = canRetry || deviceManaged && connection.connected && !isBusy && !connection.verifying,
+                    retryEnabled = canRetry || (deviceManaged && !isBusy),
                     onRetry = ::retryReplyAttachment,
                 )
             },
