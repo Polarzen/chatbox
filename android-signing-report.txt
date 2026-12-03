@@ -1,0 +1,36 @@
+== release apk directory ==
+total 7584
+-rw-r--r-- 1 runner runner 7754784 Dec  3 00:39 app-release.apk
+drwxr-xr-x 4 runner runner    4096 Dec  3 00:39 baselineProfiles
+-rw-r--r-- 1 runner runner     712 Dec  3 00:39 output-metadata.json
+build_tools=/usr/local/lib/android/sdk/build-tools/37.0.0
+chosen apk=app/build/outputs/apk/release/app-release.apk
+== zipalign -c 4 ==
+zipalign-ok
+== apksigner verify ==
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: CN=Chat Box Release, OU=Android, O=Polarzen, L=Unknown, ST=Unknown, C=CN
+V2 Signer: certificate SHA-256 digest: 924a2db4901fc9e0fc044bd768f274f99d4fe9a994ee177624a68aaedf0f64d0
+V2 Signer: certificate SHA-1 digest: c5e91d708aecc9586dc848be290681cc41b55877
+V2 Signer: certificate MD5 digest: 67d555478183d22d4655cd7cfcd89a4d
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 4096
+V2 Signer: public key SHA-256 digest: d001078c59c5ca561982381e5fb4ad77690f4e1e151fa6ebcb464d36918fe22d
+V2 Signer: public key SHA-1 digest: bfc2dcf843bf655864fc354e28246847fe449285
+V2 Signer: public key MD5 digest: a6f4f1157fa4115bdc3c4ab6e0634b8e
+== aapt2 badging (head) ==
+package: name='dev.polarzen.chatbox' versionCode='30' versionName='0.1.30' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'26'
+targetSdkVersion:'35'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.CAMERA'
+== digest ==
+1dcff233d28acc46aea27468f48dd8cf543fa3e89388336c64152c7880127615  Chatbox-0.1.30.apk
